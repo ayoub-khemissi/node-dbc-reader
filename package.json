@@ -1,0 +1,27 @@
+{
+  "name": "node-dbc-reader",
+  "version": "2.0.0",
+  "description": "WoW 3.3.5a DBC file reader and exporter (JSON, SQL)",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "dbc-reader": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/cli.js",
+    "dev": "ts-node src/cli.ts",
+    "clean": "rimraf dist"
+  },
+  "author": "Yehonal",
+  "license": "AGPL-3.0-or-later",
+  "dependencies": {
+    "commander": "^7.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.0.0",
+    "ts-node": "^10.9.0",
+    "rimraf": "^5.0.0"
+  }
+}
