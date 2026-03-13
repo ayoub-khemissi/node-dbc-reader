@@ -68,6 +68,9 @@ export class DbcReader {
   }
 
   private readHeader(buffer: Buffer): DbcHeader {
+    if (buffer.length < HEADER_SIZE) {
+      throw new Error(`File too small to be a valid DBC: '${this.filePath}' (${buffer.length} bytes)`);
+    }
     const signature = buffer.toString("utf8", 0, 4);
     if (signature !== "WDBC") {
       throw new Error(`Invalid DBC signature in '${this.filePath}' (expected WDBC, got '${signature}')`);
@@ -105,17 +108,21 @@ export class DbcReader {
 
         if (pointer >= recordSize) break;
 
+        const remaining = recordSize - pointer;
         let value: string | number;
         switch (field.type) {
           case "int":
+            if (remaining < 4) { pointer = recordSize; continue; }
             value = record.readInt32LE(pointer);
             pointer += 4;
             break;
           case "uint":
+            if (remaining < 4) { pointer = recordSize; continue; }
             value = record.readUInt32LE(pointer);
             pointer += 4;
             break;
           case "float":
+            if (remaining < 4) { pointer = recordSize; continue; }
             value = record.readFloatLE(pointer);
             pointer += 4;
             break;
@@ -124,6 +131,7 @@ export class DbcReader {
             pointer += 1;
             break;
           case "string":
+            if (remaining < 4) { pointer = recordSize; continue; }
             value = strings[record.readUInt32LE(pointer)] ?? "";
             pointer += 4;
             break;
@@ -131,6 +139,7 @@ export class DbcReader {
           case "localization":
             continue;
           default:
+            if (remaining < 4) { pointer = recordSize; continue; }
             value = record.readInt32LE(pointer);
             pointer += 4;
             break;
@@ -152,21 +161,39 @@ export class DbcReader {
   ): DbcRow[] {
     const { recordCount, fieldCount, recordSize, stringBlockSize } = header;
     const rows: DbcRow[] = [];
+    const fieldSize = Math.floor(recordSize / fieldCount);
 
     for (let i = 0; i < recordCount; i++) {
       const row: DbcRow = {};
       const record = recordBlock.subarray(i * recordSize, (i + 1) * recordSize);
 
-      for (let f = 0; f < fieldCount; f++) {
-        const offset = f * 4;
-        if (offset + 4 > recordSize) break;
-
-        const raw = record.readUInt32LE(offset);
-
-        if (stringBlockSize > 1 && raw < stringBlockSize && raw in strings) {
-          row[`field_${f}`] = strings[raw];
-        } else {
-          row[`field_${f}`] = record.readInt32LE(offset);
+      if (fieldSize === 4) {
+        for (let f = 0; f < fieldCount; f++) {
+          const offset = f * 4;
+          if (offset + 4 > recordSize) break;
+          const raw = record.readUInt32LE(offset);
+          if (stringBlockSize > 1 && raw < stringBlockSize && raw in strings) {
+            row[`field_${f}`] = strings[raw];
+          } else {
+            row[`field_${f}`] = record.readInt32LE(offset);
+          }
+        }
+      } else {
+        let pointer = 0;
+        for (let f = 0; f < fieldCount && pointer < recordSize; f++) {
+          const remaining = recordSize - pointer;
+          if (remaining >= 4) {
+            const raw = record.readUInt32LE(pointer);
+            if (stringBlockSize > 1 && raw < stringBlockSize && raw in strings) {
+              row[`field_${f}`] = strings[raw];
+            } else {
+              row[`field_${f}`] = record.readInt32LE(pointer);
+            }
+            pointer += 4;
+          } else {
+            row[`field_${f}`] = record.readUInt8(pointer);
+            pointer += 1;
+          }
         }
       }
 
